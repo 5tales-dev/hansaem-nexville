@@ -691,7 +691,7 @@
         <div class="flex items-center justify-between">
           <div>
             <h2 class="text-base font-bold text-slate-900">연도별 관리비 정산표</h2>
-            <p class="text-[11px] text-slate-500 mt-0.5">${isAdmin() ? '셀을 터치하면 Supabase에 즉시 저장됩니다.' : '좌우로 스크롤해 1~12월 납부 현황을 확인하세요.'}</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">${isAdmin() ? '셀을 터치하면 Supabase에 즉시 저장됩니다.' : '1~12월 전체 현황을 한 화면에서 확인할 수 있습니다.'}</p>
           </div>
           <select id="ledger-year-select" class="text-xs font-bold bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700">
             ${Object.keys(state.ledger).sort().reverse().map(y => `<option value="${y}" ${y === yr ? 'selected' : ''}>${y}년</option>`).join('')}
@@ -714,47 +714,45 @@
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-          <div class="overflow-x-auto hide-scrollbar">
-            <table class="w-full text-xs border-collapse min-w-[560px]">
-              <thead>
-                <tr class="bg-slate-50 text-slate-500 border-b border-slate-200">
-                  <th class="sticky-col bg-slate-50 py-2.5 px-3 text-left font-bold">호수</th>
-                  ${Array.from({length:12}, (_,i) => `<th class="py-2.5 px-1 text-center font-semibold">${i+1}월</th>`).join('')}
-                  <th class="py-2.5 px-2 text-right font-bold">합계</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${UNITS.map(u => {
-                  const arr = (state.ledger[yr] && state.ledger[yr][u]) || Array(12).fill(0);
-                  const cnt = arr.reduce((a, b) => a + b, 0);
-                  return `
-                    <tr class="border-b border-slate-100 last:border-0 ${u === state.currentUser ? 'bg-blue-50/40' : ''}">
-                      <td class="sticky-col py-2 px-3 font-bold text-slate-800 ${u === state.currentUser ? 'bg-blue-50 text-blue-800' : ''}">${u}호</td>
-                      ${arr.map((v, i) => `
-                        <td class="py-2 px-0.5 text-center">
-                          <button type="button" data-ledger-cell="${u}:${i}" ${isAdmin() ? '' : 'disabled'}
-                            class="w-7 h-7 rounded-lg text-[11px] font-bold transition ${v ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-300'} ${isAdmin() ? 'hover:opacity-80 active:scale-95' : ''}">
-                            ${v ? 'O' : '-'}
-                          </button>
-                        </td>
-                      `).join('')}
-                      <td class="py-2 px-2 text-right font-bold text-slate-700 tabular-nums">${cnt}/12</td>
-                    </tr>
-                  `;
+          <table class="w-full table-fixed border-collapse">
+            <thead>
+              <tr class="bg-slate-50 text-slate-500 border-b border-slate-200 text-[10px]">
+                <th class="w-[34px] py-2 pl-2 pr-0.5 text-left font-bold">호</th>
+                ${Array.from({length:12}, (_,i) => `<th class="py-2 px-0 text-center font-semibold tabular-nums">${i+1}</th>`).join('')}
+                <th class="w-[30px] py-2 pl-0.5 pr-2 text-right font-bold">합</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${UNITS.map(u => {
+                const arr = (state.ledger[yr] && state.ledger[yr][u]) || Array(12).fill(0);
+                const cnt = arr.reduce((a, b) => a + b, 0);
+                return `
+                  <tr class="border-b border-slate-100 last:border-0 ${u === state.currentUser ? 'bg-blue-50/50' : ''}">
+                    <td class="py-1.5 pl-2 pr-0.5 text-[11px] font-bold tabular-nums ${u === state.currentUser ? 'text-blue-700' : 'text-slate-800'}">${u}</td>
+                    ${arr.map((v, i) => `
+                      <td class="py-1.5 px-[1.5px] text-center">
+                        <button type="button" data-ledger-cell="${u}:${i}" ${isAdmin() ? '' : 'disabled'} aria-label="${u}호 ${i+1}월"
+                          class="w-full max-w-[24px] h-6 mx-auto rounded-md text-[10px] font-bold leading-none flex items-center justify-center transition ${v ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-300'} ${isAdmin() ? 'hover:opacity-80 active:scale-90' : ''}">
+                          ${v ? 'O' : '-'}
+                        </button>
+                      </td>
+                    `).join('')}
+                    <td class="py-1.5 pl-0.5 pr-2 text-right text-[11px] font-bold tabular-nums ${cnt === 12 ? 'text-emerald-600' : cnt === 0 ? 'text-slate-400' : 'text-amber-600'}">${cnt}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+            <tfoot>
+              <tr class="bg-slate-50 border-t border-slate-200 text-[10px] font-bold text-slate-600">
+                <td class="py-2 pl-2 pr-0.5">계</td>
+                ${Array.from({length:12}, (_,i) => {
+                  const colSum = UNITS.reduce((a, u) => a + ((state.ledger[yr]?.[u]?.[i]) || 0), 0);
+                  return `<td class="py-2 px-0 text-center tabular-nums ${colSum === 10 ? 'text-emerald-600' : ''}">${colSum}</td>`;
                 }).join('')}
-              </tbody>
-              <tfoot>
-                <tr class="bg-slate-50 border-t border-slate-200 text-[11px] font-bold text-slate-600">
-                  <td class="sticky-col bg-slate-50 py-2.5 px-3">수납수</td>
-                  ${Array.from({length:12}, (_,i) => {
-                    const colSum = UNITS.reduce((a, u) => a + ((state.ledger[yr]?.[u]?.[i]) || 0), 0);
-                    return `<td class="py-2.5 px-1 text-center ${colSum === 10 ? 'text-emerald-600' : ''}">${colSum}</td>`;
-                  }).join('')}
-                  <td class="py-2.5 px-2 text-right text-blue-700">${sum.paidMonths}건</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+                <td class="py-2 pl-0.5 pr-2 text-right text-blue-700 tabular-nums">${sum.paidMonths}</td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
       `;
 
