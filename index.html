@@ -224,6 +224,49 @@
     </div>
   </div>
 
+  <!-- Alias Edit Modal -->
+  <div id="alias-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full max-w-[440px] bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-slate-900">입금자명 별칭 수정</h3>
+        <button type="button" id="btn-alias-close" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="alias-edit-form" class="space-y-3">
+        <input type="hidden" id="alias-edit-id">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">호수</label>
+          <select id="alias-edit-unit" class="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-blue-600">
+            <option value="201">201호</option>
+            <option value="202">202호</option>
+            <option value="203">203호</option>
+            <option value="301">301호</option>
+            <option value="302">302호</option>
+            <option value="303">303호</option>
+            <option value="401">401호</option>
+            <option value="402">402호</option>
+            <option value="501">501호</option>
+            <option value="502">502호</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">입금자명</label>
+          <input id="alias-edit-name" type="text" required placeholder="예: 홍길동"
+            class="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button type="button" id="btn-alias-delete" class="h-11 rounded-xl bg-rose-50 text-rose-700 font-bold text-sm hover:bg-rose-100 transition">
+            삭제
+          </button>
+          <button type="submit" id="btn-alias-save" class="h-11 rounded-xl bg-blue-700 text-white font-bold text-sm hover:bg-blue-800 transition">
+            저장
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     const SUPABASE_URL = 'https://rporwzmmbbfgnebusvye.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_FjqpLAR7AIvCiJ77vQcQuQ_nTDx_Goz';
@@ -245,6 +288,7 @@
       ledger: {},
       txs: [],
       aliases: {},
+      aliasRows: [],
       loading: false,
       lastSynced: '',
       ocrCandidates: [],
@@ -316,7 +360,8 @@
 
         const aliasMap = {};
         UNITS.forEach(u => aliasMap[u] = []);
-        (aliasRes.data || []).forEach(row => {
+        state.aliasRows = (aliasRes.data || []).map(row => ({ id: row.id, unit: row.unit, alias: row.alias }));
+        state.aliasRows.forEach(row => {
           if (!aliasMap[row.unit]) aliasMap[row.unit] = [];
           aliasMap[row.unit].push(row.alias);
         });
@@ -1403,15 +1448,27 @@
         <div class="bg-white rounded-2xl p-4 border border-slate-200/80 space-y-3">
           <div>
             <div class="text-xs font-bold text-slate-900">세대별 입금자명 별칭 사전</div>
-            <div class="text-[11px] text-slate-500 mt-0.5">이 이름으로 입금되면 해당 호수에 자동 매칭됩니다.</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">관리자는 이름 칩을 눌러 수정·호수 이동·삭제할 수 있습니다.</div>
           </div>
           <div class="space-y-2">
-            ${UNITS.map(u => `
-              <div class="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-slate-100 last:border-0">
-                <span class="font-bold text-slate-700 w-12 shrink-0">${u}호</span>
-                <span class="flex-1 text-slate-600">${(state.aliases[u] || []).join(', ') || '-'}</span>
-              </div>
-            `).join('')}
+            ${UNITS.map(u => {
+              const rows = state.aliasRows.filter(r => r.unit === u);
+              return `
+                <div class="flex items-start justify-between gap-2 text-xs py-1.5 border-b border-slate-100 last:border-0">
+                  <span class="font-bold text-slate-700 w-11 shrink-0 pt-1">${u}호</span>
+                  <div class="flex-1 flex flex-wrap gap-1.5">
+                    ${rows.length === 0 ? '<span class="text-slate-300 pt-1">-</span>' : rows.map(r => (
+                      isAdmin()
+                        ? `<button type="button" data-edit-alias="${r.id}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 font-medium transition">
+                            <span>${escapeHtml(r.alias)}</span>
+                            <i data-lucide="pencil" class="w-3 h-3 text-slate-400"></i>
+                          </button>`
+                        : `<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 font-medium">${escapeHtml(r.alias)}</span>`
+                    )).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
           </div>
           ${isAdmin() ? `
           <form id="alias-form" class="pt-2 flex gap-2">
@@ -1449,15 +1506,27 @@
         const u = document.getElementById('alias-unit').value;
         const name = document.getElementById('alias-name').value.trim();
         if (!name) return;
-        const { error } = await sb.from('unit_aliases').insert({ unit: u, alias: name });
+        const { data, error } = await sb.from('unit_aliases').insert({ unit: u, alias: name }).select('id, unit, alias').single();
         if (error) {
           showToast('추가 실패: ' + error.message, 'error');
           return;
         }
+        if (data) state.aliasRows.push(data);
         if (!state.aliases[u]) state.aliases[u] = [];
         state.aliases[u].push(name);
         renderSettings();
         showToast(`${u}호 입금자명에 '${name}' 추가됨`, 'success');
+      });
+
+      el.querySelectorAll('[data-edit-alias]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const row = state.aliasRows.find(r => String(r.id) === String(btn.dataset.editAlias));
+          if (!row) return;
+          document.getElementById('alias-edit-id').value = row.id;
+          document.getElementById('alias-edit-unit').value = row.unit;
+          document.getElementById('alias-edit-name').value = row.alias;
+          document.getElementById('alias-modal').classList.remove('hidden');
+        });
       });
 
       document.getElementById('btn-export-json').addEventListener('click', () => {
@@ -1602,6 +1671,71 @@
       } finally {
         btn.disabled = false;
         btn.textContent = 'Supabase에 저장';
+      }
+    });
+
+    function rebuildAliasesMap() {
+      const m = {};
+      UNITS.forEach(u => m[u] = []);
+      state.aliasRows.forEach(r => {
+        if (!m[r.unit]) m[r.unit] = [];
+        m[r.unit].push(r.alias);
+      });
+      state.aliases = m;
+    }
+
+    document.getElementById('btn-alias-close').addEventListener('click', () => {
+      document.getElementById('alias-modal').classList.add('hidden');
+    });
+
+    document.getElementById('alias-edit-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const id = document.getElementById('alias-edit-id').value;
+      const unit = document.getElementById('alias-edit-unit').value;
+      const alias = document.getElementById('alias-edit-name').value.trim();
+      if (!id || !alias) return;
+      const btn = document.getElementById('btn-alias-save');
+      btn.disabled = true;
+      btn.textContent = '저장 중...';
+      try {
+        const { error } = await sb.from('unit_aliases').update({ unit, alias }).eq('id', id);
+        if (error) throw error;
+        const target = state.aliasRows.find(r => String(r.id) === String(id));
+        if (target) {
+          target.unit = unit;
+          target.alias = alias;
+        }
+        rebuildAliasesMap();
+        document.getElementById('alias-modal').classList.add('hidden');
+        renderSettings();
+        showToast(`${unit}호 '${alias}' 별칭이 수정되었습니다.`, 'success');
+      } catch (ex) {
+        showToast('수정 실패: ' + ex.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '저장';
+      }
+    });
+
+    document.getElementById('btn-alias-delete').addEventListener('click', async () => {
+      const id = document.getElementById('alias-edit-id').value;
+      if (!id) return;
+      const btn = document.getElementById('btn-alias-delete');
+      btn.disabled = true;
+      btn.textContent = '삭제 중...';
+      try {
+        const { error } = await sb.from('unit_aliases').delete().eq('id', id);
+        if (error) throw error;
+        state.aliasRows = state.aliasRows.filter(r => String(r.id) !== String(id));
+        rebuildAliasesMap();
+        document.getElementById('alias-modal').classList.add('hidden');
+        renderSettings();
+        showToast('별칭이 삭제되었습니다.', 'success');
+      } catch (ex) {
+        showToast('삭제 실패: ' + ex.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '삭제';
       }
     });
 
