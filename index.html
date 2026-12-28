@@ -854,7 +854,106 @@
     }
 
     function parseBankText(raw) {
-      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const normalized = String(raw || '')
+        .replace(/[−–—]/g, '-')
+        .replace(/(\d)\s*,\s*(\d{3})/g, '$1,$2');
+
+      // 1) Detect year from IBK period header (e.g., 2026.11.29 ~ 2026.12.28)
+      let defaultYear = String(new Date().getFullYear());
+      const periodMatches = normalized.match(/(20\d{2})[.\-/]\d{1,2}[.\-/]\d{1,2}/g);
+      if (periodMatches && periodMatches.length > 0) {
+        defaultYear = periodMatches[periodMatches.length - 1].slice(0, 4);
+      }
+
+      const lines = normalized.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+      // 2) IBK i-ONE Bank multi-line block parser (MM.DD HH:MM / 적요+금액 / 잔액)
+      const tsRegex = /^(\d{1,2})\s*[.\-/]\s*(\d{1,2})\s+(\d{1,2})\s*:\s*(\d{2})(?::(\d{2}))?/;
+      const tsIndices = [];
+      lines.forEach((line, idx) => {
+        if (tsRegex.test(line)) tsIndices.push(idx);
+      });
+
+      if (tsIndices.length > 0) {
+        const blocks = [];
+        for (let b = 0; b < tsIndices.length; b++) {
+          const start = tsIndices[b];
+          const end = b + 1 < tsIndices.length ? tsIndices[b + 1] : lines.length;
+          const chunk = lines.slice(start, end);
+          const headerM = chunk[0].match(tsRegex);
+          if (!headerM) continue;
+
+          const mm = headerM[1].padStart(2, '0');
+          const dd = headerM[2].padStart(2, '0');
+          const hh = headerM[3].padStart(2, '0');
+          const mi = headerM[4].padStart(2, '0');
+          const dateStr = `${defaultYear}-${mm}-${dd}`;
+          const timeStr = `${hh}:${mi}`;
+
+          const bodyLines = [];
+          const afterTs = chunk[0].replace(tsRegex, '').trim();
+          if (afterTs) bodyLines.push(afterTs);
+          for (let k = 1; k < chunk.length; k++) bodyLines.push(chunk[k]);
+
+          const moneyTokens = [];
+          let descParts = [];
+          const moneyRe = /([+-]?\s*\d[\d,]*\s*원)/g;
+
+          bodyLines.forEach(bl => {
+            const ms = [...bl.matchAll(moneyRe)];
+            if (ms.length > 0) {
+              ms.forEach(m => {
+                const rawToken = m[1].replace(/\s+/g, '');
+                const num = parseInt(rawToken.replace(/[^\d]/g, ''), 10);
+                if (num > 0) {
+                  moneyTokens.push({ raw: rawToken, num, neg: rawToken.startsWith('-') });
+                }
+              });
+              const rest = bl.replace(moneyRe, '').trim();
+              if (rest && !/^[\d,.\s원+-]+$/.test(rest)) descParts.push(rest);
+            } else {
+              // Fallback: bare comma-separated number line
+              const bareM = bl.match(/^([+-]?\d{1,3}(?:,\d{3})+)$/);
+              if (bareM) {
+                const rawToken = bareM[1];
+                const num = parseInt(rawToken.replace(/[^\d]/g, ''), 10);
+                moneyTokens.push({ raw: rawToken, num, neg: rawToken.startsWith('-') });
+              } else if (bl && !/거래내역|간편이체|예약이체|ATM|최신순|채우기|이체|전체/.test(bl)) {
+                descParts.push(bl);
+              }
+            }
+          });
+
+          if (moneyTokens.length === 0) continue;
+
+          // First token is tx amount; if 2+ tokens exist, last token is balance
+          const amtTok = moneyTokens[0];
+          const balTok = moneyTokens.length >= 2 ? moneyTokens[moneyTokens.length - 1] : null;
+          let desc = descParts.join(' ').replace(/\s+/g, ' ').trim();
+          if (!desc) desc = '거래내역';
+
+          const isExpenseWord = NON_UNIT_KEYWORDS.some(k => desc.includes(k));
+          const type = (amtTok.neg || (isExpenseWord && !desc.includes('결산'))) ? 'out' : 'in';
+          const match = matchUnitFromDesc(desc, type === 'out');
+
+          blocks.push({
+            id: 'cand_' + Math.random().toString(36).slice(2, 8),
+            date: dateStr,
+            time: timeStr,
+            type,
+            amount: amtTok.num,
+            balance: balTok ? balTok.num : null,
+            desc,
+            unit: match.unit,
+            matchDetail: match.detail,
+            conflict: match.conflict,
+            checked: type === 'in' && !desc.includes('결산')
+          });
+        }
+        if (blocks.length > 0) return blocks;
+      }
+
+      // 3) Fallback single-line SMS/text parser
       const results = [];
       for (const line of lines) {
         const dateM = line.match(/(\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2})|(\d{1,2}[.\-/]\d{1,2})/);
@@ -863,17 +962,16 @@
         const amt = parseInt(amtMatches[0].replace(/[^\d]/g, ''), 10);
         if (!amt || amt < 100) continue;
 
-        const isOut = /출금|지출|이체출금|자동이체|^-/.test(line) || line.includes('전기료') || line.includes('주종민');
+        const isOut = /출금|지출|이체출금|자동이체|^-/.test(line) || amtMatches[0].trim().startsWith('-') || line.includes('전기료') || line.includes('주종민');
         const type = isOut ? 'out' : 'in';
 
-        let dateStr = new Date().toISOString().slice(0, 10);
+        let dateStr = `${defaultYear}-12-28`;
         if (dateM) {
           const d = dateM[0].replace(/[./]/g, '-');
-          if (d.length <= 5) {
-            const parts = d.split('-');
-            dateStr = `2026-${parts[0].padStart(2,'0')}-${parts[1].padStart(2,'0')}`;
+          const parts = d.split('-');
+          if (parts.length === 2) {
+            dateStr = `${defaultYear}-${parts[0].padStart(2,'0')}-${parts[1].padStart(2,'0')}`;
           } else {
-            const parts = d.split('-');
             dateStr = `${parts[0]}-${parts[1].padStart(2,'0')}-${parts[2].padStart(2,'0')}`;
           }
         }
@@ -891,8 +989,10 @@
         results.push({
           id: 'cand_' + Math.random().toString(36).slice(2, 8),
           date: dateStr,
+          time: '12:00',
           type,
           amount: amt,
+          balance: null,
           desc,
           unit: match.unit,
           matchDetail: match.detail,
@@ -1029,7 +1129,7 @@
                 <div class="flex items-center justify-between gap-2">
                   <label class="flex items-center gap-2 text-xs font-bold text-slate-800">
                     <input type="checkbox" data-cand-check="${idx}" ${c.checked ? 'checked' : ''} class="w-4 h-4 accent-blue-700">
-                    <span>${c.date}</span>
+                    <span>${c.date} ${c.time || ''}</span>
                     <span class="px-1.5 py-0.5 rounded text-[10px] ${c.type === 'in' ? 'bg-blue-100 text-blue-700' : 'bg-rose-100 text-rose-700'}">${c.type === 'in' ? '입금' : '출금'}</span>
                   </label>
                   <span class="text-sm font-bold tabular-nums ${c.type === 'in' ? 'text-blue-700' : 'text-rose-600'}">${c.type === 'in' ? '+' : '-'}${won(c.amount)}</span>
@@ -1041,8 +1141,9 @@
                     ${UNITS.map(u => `<option value="${u}" ${c.unit === u ? 'selected' : ''}>${u}호</option>`).join('')}
                   </select>
                 </div>
-                <div class="text-[11px] font-medium ${c.conflict ? 'text-rose-600' : 'text-slate-500'}">
-                  ${c.conflict ? '⚠️ ' : '✓ '}${escapeHtml(c.matchDetail)}
+                <div class="flex items-center justify-between text-[11px] font-medium ${c.conflict ? 'text-rose-600' : 'text-slate-500'}">
+                  <span>${c.conflict ? '⚠️ ' : '✓ '}${escapeHtml(c.matchDetail)}</span>
+                  ${c.balance != null ? `<span class="tabular-nums text-slate-400">잔액 ${won(c.balance)}</span>` : ''}
                 </div>
               </div>
             `).join('')}
@@ -1066,7 +1167,7 @@
 
       const loadSample = document.getElementById('btn-load-sample');
       if (loadSample) loadSample.addEventListener('click', () => {
-        state.ocrRawText = `2026-12-28 입금 120,000원 김종화\n2026-12-28 입금 20,000원 402호\n2026-12-28 입금 60,000원 이순임(201호)\n2026-12-28 출금 70,000원 주종민(늘깨끗)`;
+        state.ocrRawText = `2026.11.29 ~ 2026.12.28\n12.28 09:48\n502호 240,000원\n2,631,574원\n12.28 09:17\n주종민(늘깨끗) -70,000원\n2,391,574원\n12.21 18:35\n11월전기료 -20,800원\n2,461,574원\n12.13 14:14\n2026년결산 845원\n2,482,374원`;
         renderVerify();
       });
 
@@ -1157,9 +1258,10 @@
           let bal = getLatestBalance();
           for (const c of chosen) {
             const isIn = c.type === 'in';
-            bal = isIn ? bal + c.amount : bal - c.amount;
+            bal = c.balance != null ? c.balance : (isIn ? bal + c.amount : bal - c.amount);
+            const txTime = c.time && /^\d{2}:\d{2}$/.test(c.time) ? c.time : '12:00';
             const { error } = await sb.from('transactions').insert({
-              tx_at: `${c.date}T12:00:00+09:00`,
+              tx_at: `${c.date}T${txTime}:00+09:00`,
               withdrawal: isIn ? 0 : c.amount,
               deposit: isIn ? c.amount : 0,
               balance: bal,
