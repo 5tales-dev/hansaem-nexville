@@ -1,0 +1,1423 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#1d4ed8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="한샘넥스빌">
+  <title>한샘넥스빌 관리비 현황</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+      background-color: #eef2f6;
+      color: #0f172a;
+      margin: 0;
+    }
+    .app-shell {
+      max-width: 440px;
+      margin: 0 auto;
+      min-height: 100vh;
+      background-color: #f8fafc;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 0 40px rgba(15, 23, 42, 0.08);
+    }
+    .hide-scrollbar::-webkit-scrollbar { display: none; }
+    .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .fade-in { animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .safe-pb { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+    .nav-bar {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 440px;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid #e2e8f0;
+      z-index: 40;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .sticky-col {
+      position: sticky;
+      left: 0;
+      background: #ffffff;
+      z-index: 5;
+      box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.06);
+    }
+    .toast-container {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: calc(100% - 32px);
+      max-width: 408px;
+      z-index: 100;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast-container hidden"></div>
+
+  <div id="app" class="app-shell">
+    <!-- Login View -->
+    <div id="login-view" class="flex-1 flex flex-col justify-between p-6 bg-gradient-to-b from-blue-700 via-blue-800 to-slate-900 text-white min-h-screen">
+      <div class="pt-10">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-blue-100 text-xs font-medium mb-4">
+          <i data-lucide="building-2" class="w-3.5 h-3.5"></i>
+          <span>IBK기업은행 관리비 실시간 공유</span>
+        </div>
+        <h1 class="text-3xl font-bold tracking-tight leading-tight">한샘넥스빌<br>관리비 현황</h1>
+        <p class="text-blue-100/80 text-sm mt-2">세대별 납부 여부와 통장 입출금 내역을<br>언제든 투명하게 확인하세요.</p>
+      </div>
+
+      <div class="bg-white text-slate-900 rounded-3xl p-5 shadow-2xl my-6">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-bold text-slate-900">세대 로그인</h2>
+          <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Supabase 연동
+          </span>
+        </div>
+        <form id="login-form" class="space-y-3.5">
+          <div>
+            <label for="login-id" class="block text-xs font-semibold text-slate-600 mb-1.5">아이디 (호수)</label>
+            <select id="login-id" class="w-full h-12 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition">
+              <option value="201">201호</option>
+              <option value="202">202호</option>
+              <option value="203">203호</option>
+              <option value="301">301호</option>
+              <option value="302">302호</option>
+              <option value="303">303호</option>
+              <option value="401">401호</option>
+              <option value="402">402호</option>
+              <option value="501">501호</option>
+              <option value="502" selected>502호 (관리자)</option>
+            </select>
+          </div>
+          <div>
+            <label for="login-pw" class="block text-xs font-semibold text-slate-600 mb-1.5">비밀번호</label>
+            <input id="login-pw" type="password" inputmode="numeric" placeholder="초기 비밀번호: 0000"
+              class="w-full h-12 px-3.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white transition">
+          </div>
+          <p id="login-error" class="text-xs text-rose-600 font-medium hidden"></p>
+          <button id="login-submit" type="submit" class="w-full h-12 rounded-xl bg-blue-700 hover:bg-blue-800 active:scale-[0.99] text-white font-bold text-sm transition shadow-md shadow-blue-700/20 disabled:opacity-60">
+            로그인
+          </button>
+        </form>
+        <p class="text-[11px] text-slate-400 mt-4 text-center">초기 비밀번호는 전 세대 <strong class="text-slate-600">0000</strong>입니다.<br>로그인 후 우측 상단 열쇠 아이콘에서 변경할 수 있어요.</p>
+      </div>
+
+      <p class="text-center text-[11px] text-blue-200/70 pb-2">
+        월 관리비 20,000원 · 한샘넥스빌 입주민 전용
+      </p>
+    </div>
+
+    <!-- Main App View -->
+    <div id="main-view" class="hidden flex-1 flex flex-col">
+      <!-- Top Header -->
+      <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80 px-4 h-14 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-xl bg-blue-700 text-white flex items-center justify-center font-bold text-xs">
+            HS
+          </div>
+          <div>
+            <div class="text-sm font-bold text-slate-900 leading-tight">한샘넥스빌</div>
+            <div class="text-[11px] text-slate-500 flex items-center gap-1">
+              <span id="header-user-badge" class="font-semibold text-blue-700"></span>
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-0.5">
+          <button type="button" id="btn-refresh" title="새로고침" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 transition">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          </button>
+          <button type="button" id="btn-pw-open" title="비밀번호 변경" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 transition">
+            <i data-lucide="key-round" class="w-4 h-4"></i>
+          </button>
+          <button type="button" id="btn-logout" title="로그아웃" class="p-2 rounded-xl text-slate-500 hover:bg-slate-100 transition">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Loading Banner -->
+      <div id="loading-bar" class="hidden bg-blue-50 border-b border-blue-100 px-4 py-2 text-xs font-semibold text-blue-700 flex items-center justify-center gap-2">
+        <span class="w-3 h-3 rounded-full border-2 border-blue-600 border-t-transparent animate-spin"></span>
+        <span>Supabase에서 최신 데이터를 불러오는 중...</span>
+      </div>
+
+      <!-- Content Area -->
+      <main id="content" class="flex-1 px-4 pt-4 safe-pb">
+        <section id="tab-home" class="space-y-4 fade-in"></section>
+        <section id="tab-ledger" class="space-y-4 hidden fade-in"></section>
+        <section id="tab-tx" class="space-y-4 hidden fade-in"></section>
+        <section id="tab-verify" class="space-y-4 hidden fade-in"></section>
+        <section id="tab-settings" class="space-y-4 hidden fade-in"></section>
+      </main>
+
+      <!-- Bottom Navigation -->
+      <nav class="nav-bar">
+        <div id="bottom-nav" class="grid h-16 px-1"></div>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Password Change Modal -->
+  <div id="pw-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full max-w-[440px] bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-slate-900">비밀번호 변경 (<span id="pw-modal-unit"></span>호)</h3>
+        <button type="button" id="btn-pw-close" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="pw-form" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">현재 비밀번호</label>
+          <input id="pw-current" type="password" inputmode="numeric" required placeholder="현재 비밀번호"
+            class="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">새 비밀번호 (4자리 이상)</label>
+          <input id="pw-new" type="password" inputmode="numeric" required placeholder="새 비밀번호"
+            class="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">새 비밀번호 확인</label>
+          <input id="pw-confirm" type="password" inputmode="numeric" required placeholder="다시 입력"
+            class="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-600">
+        </div>
+        <p id="pw-error" class="text-xs text-rose-600 font-medium hidden"></p>
+        <button id="pw-submit" type="submit" class="w-full h-11 rounded-xl bg-blue-700 text-white font-bold text-sm hover:bg-blue-800 transition disabled:opacity-60">
+          Supabase에 저장
+        </button>
+      </form>
+      <p class="text-[11px] text-slate-400 mt-3 text-center">비밀번호는 서버에 암호화(bcrypt)되어 저장됩니다.</p>
+    </div>
+  </div>
+
+  <!-- Unit Detail Modal -->
+  <div id="unit-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full max-w-[440px] bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-3">
+        <div>
+          <h3 id="unit-modal-title" class="text-lg font-bold text-slate-900"></h3>
+          <p id="unit-modal-sub" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button type="button" id="btn-unit-close" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="unit-modal-body" class="space-y-4"></div>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://rporwzmmbbfgnebusvye.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_FjqpLAR7AIvCiJ77vQcQuQ_nTDx_Goz';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const UNITS = ['201', '202', '203', '301', '302', '303', '401', '402', '501', '502'];
+    const ADMIN_UNIT = '502';
+    const MONTHLY_FEE = 20000;
+    const SESSION_KEY = 'hansaem_nexville_session_v1';
+    const NON_UNIT_KEYWORDS = ['전기료', '청소', '주종민', '늘깨끗', '결산', '타일', '수리', '공사', '정화조', '청수실업', 'CCTV'];
+
+    const state = {
+      currentUser: null,
+      currentRole: 'resident',
+      activeTab: 'home',
+      selectedYear: '2026',
+      txFilter: 'all',
+      txSearch: '',
+      ledger: {},
+      txs: [],
+      aliases: {},
+      loading: false,
+      lastSynced: '',
+      ocrCandidates: [],
+      ocrPreviewUrl: '',
+      ocrStatus: '',
+      ocrRawText: ''
+    };
+
+    function loadSession() {
+      try {
+        const raw = localStorage.getItem(SESSION_KEY);
+        if (!raw) return;
+        const s = JSON.parse(raw);
+        if (s && s.unit && UNITS.includes(s.unit)) {
+          state.currentUser = s.unit;
+          state.currentRole = s.role || (s.unit === ADMIN_UNIT ? 'admin' : 'resident');
+        }
+      } catch (e) {}
+    }
+
+    function saveSession() {
+      try {
+        if (state.currentUser) {
+          localStorage.setItem(SESSION_KEY, JSON.stringify({ unit: state.currentUser, role: state.currentRole }));
+        } else {
+          localStorage.removeItem(SESSION_KEY);
+        }
+      } catch (e) {}
+    }
+
+    const won = n => Number(n || 0).toLocaleString('ko-KR') + '원';
+    const escapeHtml = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const shortDate = dt => (dt || '').slice(0, 10);
+    const shortTime = dt => (dt || '').slice(11, 16);
+    const isAdmin = () => state.currentRole === 'admin' || state.currentUser === ADMIN_UNIT;
+
+    function showToast(msg, type = 'info') {
+      const el = document.getElementById('toast');
+      const colors = {
+        info: 'bg-slate-900 text-white',
+        success: 'bg-emerald-600 text-white',
+        warning: 'bg-amber-500 text-slate-950',
+        error: 'bg-rose-600 text-white'
+      };
+      el.innerHTML = `<div class="${colors[type] || colors.info} px-4 py-3 rounded-2xl shadow-xl text-xs font-semibold flex items-center justify-center gap-2 fade-in">${msg}</div>`;
+      el.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 2800);
+    }
+
+    function setLoading(flag) {
+      state.loading = flag;
+      const bar = document.getElementById('loading-bar');
+      if (bar) bar.classList.toggle('hidden', !flag);
+    }
+
+    async function fetchAllData(silent = false) {
+      if (!silent) setLoading(true);
+      try {
+        const [aliasRes, ledgerRes, txRes] = await Promise.all([
+          sb.from('unit_aliases').select('id, unit, alias').order('unit'),
+          sb.from('ledger').select('year, unit, month, paid, amount').order('year', { ascending: false }),
+          sb.from('transactions').select('id, tx_at, withdrawal, deposit, balance, description, unit, verified, source').order('tx_at', { ascending: false }).limit(500)
+        ]);
+
+        if (aliasRes.error) throw aliasRes.error;
+        if (ledgerRes.error) throw ledgerRes.error;
+        if (txRes.error) throw txRes.error;
+
+        const aliasMap = {};
+        UNITS.forEach(u => aliasMap[u] = []);
+        (aliasRes.data || []).forEach(row => {
+          if (!aliasMap[row.unit]) aliasMap[row.unit] = [];
+          aliasMap[row.unit].push(row.alias);
+        });
+        state.aliases = aliasMap;
+
+        const ledgerMap = {};
+        (ledgerRes.data || []).forEach(row => {
+          const y = String(row.year);
+          if (!ledgerMap[y]) {
+            ledgerMap[y] = {};
+            UNITS.forEach(u => ledgerMap[y][u] = Array(12).fill(0));
+          }
+          if (!ledgerMap[y][row.unit]) ledgerMap[y][row.unit] = Array(12).fill(0);
+          ledgerMap[y][row.unit][row.month - 1] = row.paid ? 1 : 0;
+        });
+        state.ledger = ledgerMap;
+        if (!state.ledger[state.selectedYear]) {
+          const years = Object.keys(state.ledger).sort().reverse();
+          if (years.length > 0) state.selectedYear = years[0];
+        }
+
+        state.txs = (txRes.data || []).map(row => ({
+          id: row.id,
+          dt: row.tx_at ? row.tx_at.replace('T', ' ').slice(0, 19) : '',
+          raw_dt: row.tx_at,
+          wd: Number(row.withdrawal || 0),
+          dp: Number(row.deposit || 0),
+          bal: Number(row.balance || 0),
+          desc: row.description || '',
+          unit: row.unit || '',
+          verified: !!row.verified,
+          source: row.source || 'excel'
+        }));
+
+        const now = new Date();
+        state.lastSynced = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+        if (!silent) renderApp();
+      } catch (err) {
+        console.error(err);
+        showToast('데이터를 불러오지 못했습니다. 네트워크나 Supabase 상태를 확인해 주세요.', 'error');
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    }
+
+    function matchUnitFromDesc(desc, isWithdrawal = false) {
+      const clean = String(desc || '').trim();
+      if (!clean) return { unit: '', method: 'none', confidence: 'low', conflict: false, detail: '내용 없음' };
+      if (isWithdrawal || NON_UNIT_KEYWORDS.some(k => clean.includes(k))) {
+        return { unit: '', method: 'expense', confidence: 'high', conflict: false, detail: '공용 지출/이자' };
+      }
+
+      let unitByNum = '';
+      const numMatch = clean.match(/(?:^|[^0-9])(20[1-3]|30[1-3]|40[1-2]|50[1-2])(?:\s*호|[^0-9]|$)/);
+      if (numMatch) unitByNum = numMatch[1];
+      else if (clean.includes('이백삼호')) unitByNum = '203';
+
+      let unitByName = '';
+      let matchedAlias = '';
+      const upper = clean.toUpperCase();
+      for (const u of UNITS) {
+        for (const alias of (state.aliases[u] || [])) {
+          if (alias && upper.includes(alias.toUpperCase())) {
+            unitByName = u;
+            matchedAlias = alias;
+            break;
+          }
+        }
+        if (unitByName) break;
+      }
+
+      if (unitByNum && unitByName) {
+        if (unitByNum === unitByName) {
+          return { unit: unitByNum, method: 'both', confidence: 'high', conflict: false, detail: `호수+이름(${matchedAlias}) 일치` };
+        }
+        return { unit: unitByName, method: 'conflict', confidence: 'warn', conflict: true, detail: `충돌: 기재 ${unitByNum}호 vs 이름 ${unitByName}호(${matchedAlias})` };
+      }
+      if (unitByNum) return { unit: unitByNum, method: 'number', confidence: 'high', conflict: false, detail: `호수 추출 (${unitByNum}호)` };
+      if (unitByName) return { unit: unitByName, method: 'name', confidence: 'high', conflict: false, detail: `이름 매칭 (${matchedAlias})` };
+      return { unit: '', method: 'none', confidence: 'low', conflict: false, detail: '미확인 (수동 선택 필요)' };
+    }
+
+    function getLatestBalance() {
+      return state.txs.length > 0 ? state.txs[0].bal : 0;
+    }
+
+    function getLatestDate() {
+      return state.txs.length > 0 ? shortDate(state.txs[0].dt) : '-';
+    }
+
+    function getUnverified2026Deposits() {
+      return state.txs.filter(t => t.dt.startsWith('2026-') && t.dp >= 20000 && !t.unit);
+    }
+
+    function getYearSummary(year) {
+      const yr = state.ledger[year] || {};
+      let paidMonths = 0;
+      const totalMonths = UNITS.length * 12;
+      let fullUnits = 0;
+      UNITS.forEach(u => {
+        const arr = yr[u] || Array(12).fill(0);
+        const cnt = arr.reduce((a, b) => a + b, 0);
+        paidMonths += cnt;
+        if (cnt === 12) fullUnits++;
+      });
+      return { paidMonths, totalMonths, rate: Math.round((paidMonths / totalMonths) * 100), fullUnits, collected: paidMonths * MONTHLY_FEE };
+    }
+
+    async function toggleLedgerCell(year, unit, monthIdx) {
+      if (!isAdmin()) return;
+      const currentVal = (state.ledger[year]?.[unit]?.[monthIdx]) ? 1 : 0;
+      const nextPaid = currentVal === 0;
+      const { error } = await sb.from('ledger').upsert({
+        year: Number(year),
+        unit,
+        month: monthIdx + 1,
+        paid: nextPaid,
+        amount: nextPaid ? MONTHLY_FEE : 0,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'year,unit,month' });
+
+      if (error) {
+        showToast('저장 실패: ' + error.message, 'error');
+        return;
+      }
+      if (!state.ledger[year]) {
+        state.ledger[year] = {};
+        UNITS.forEach(u => state.ledger[year][u] = Array(12).fill(0));
+      }
+      state.ledger[year][unit][monthIdx] = nextPaid ? 1 : 0;
+      renderHome();
+      renderLedger();
+      showToast(`${unit}호 ${year}년 ${monthIdx+1}월 ${nextPaid ? '납부' : '미납'} 저장됨`, 'success');
+    }
+
+    async function applyDepositToLedgerDB(unit, amount, dateStr) {
+      const year = Number((dateStr || '2026').slice(0, 4));
+      const yrKey = String(year);
+      if (!state.ledger[yrKey]) {
+        state.ledger[yrKey] = {};
+        UNITS.forEach(u => state.ledger[yrKey][u] = Array(12).fill(0));
+      }
+      const count = Math.floor(amount / MONTHLY_FEE);
+      if (count <= 0) return 0;
+      const upserts = [];
+      let applied = 0;
+      for (let i = 0; i < 12 && applied < count; i++) {
+        if (state.ledger[yrKey][unit][i] === 0) {
+          state.ledger[yrKey][unit][i] = 1;
+          upserts.push({
+            year,
+            unit,
+            month: i + 1,
+            paid: true,
+            amount: MONTHLY_FEE,
+            updated_at: new Date().toISOString()
+          });
+          applied++;
+        }
+      }
+      if (upserts.length > 0) {
+        const { error } = await sb.from('ledger').upsert(upserts, { onConflict: 'year,unit,month' });
+        if (error) throw error;
+      }
+      return applied;
+    }
+
+    function renderBottomNav() {
+      const nav = document.getElementById('bottom-nav');
+      const items = [
+        { id: 'home', icon: 'home', label: '현황' },
+        { id: 'ledger', icon: 'table-2', label: '정산표' },
+        { id: 'tx', icon: 'receipt', label: '입출금' }
+      ];
+      if (isAdmin()) {
+        items.push({ id: 'verify', icon: 'scan-line', label: '캡처검증', badge: getUnverified2026Deposits().length });
+      }
+      items.push({ id: 'settings', icon: 'settings', label: '관리' });
+
+      nav.className = `grid h-16 px-1 grid-cols-${items.length}`;
+      nav.innerHTML = items.map(it => {
+        const active = state.activeTab === it.id;
+        return `
+          <button type="button" data-tab="${it.id}" class="relative flex flex-col items-center justify-center gap-1 transition ${active ? 'text-blue-700 font-bold' : 'text-slate-400 font-medium'}">
+            <div class="relative">
+              <i data-lucide="${it.icon}" class="w-5 h-5"></i>
+              ${it.badge > 0 ? `<span class="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">${it.badge}</span>` : ''}
+            </div>
+            <span class="text-[11px]">${it.label}</span>
+          </button>
+        `;
+      }).join('');
+
+      nav.querySelectorAll('button[data-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          renderApp();
+        });
+      });
+    }
+
+    function renderHome() {
+      const el = document.getElementById('tab-home');
+      const yr = state.selectedYear;
+      const sum = getYearSummary(yr);
+      const myArr = (state.ledger[yr] && state.ledger[yr][state.currentUser]) || Array(12).fill(0);
+      const myPaid = myArr.reduce((a, b) => a + b, 0);
+      const myUnpaid = 12 - myPaid;
+      const unverified = getUnverified2026Deposits();
+
+      el.innerHTML = `
+        <div class="bg-gradient-to-br from-blue-700 via-blue-800 to-slate-900 text-white rounded-3xl p-5 shadow-lg shadow-blue-900/15">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-blue-100 flex items-center gap-1.5">
+              <i data-lucide="landmark" class="w-3.5 h-3.5"></i> IBK기업은행 관리비 통장
+            </span>
+            <span class="text-[11px] bg-white/15 px-2.5 py-0.5 rounded-full text-blue-100">${getLatestDate()} 기준</span>
+          </div>
+          <div class="mt-2.5 text-3xl font-bold tracking-tight tabular-nums">${won(getLatestBalance())}</div>
+          <div class="mt-4 pt-3.5 border-t border-white/15 grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <div class="text-blue-200 text-[11px]">${yr}년 수납률</div>
+              <div class="font-bold text-sm mt-0.5">${sum.rate}% <span class="font-normal text-blue-200">(${sum.paidMonths}/${sum.totalMonths}개월)</span></div>
+            </div>
+            <div>
+              <div class="text-blue-200 text-[11px]">${yr}년 정산표 입금</div>
+              <div class="font-bold text-sm mt-0.5 tabular-nums">${won(sum.collected)}</div>
+            </div>
+          </div>
+        </div>
+
+        ${isAdmin() && unverified.length > 0 ? `
+        <button type="button" id="home-go-verify" class="w-full text-left bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-center gap-3 hover:bg-amber-100/70 transition">
+          <div class="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+            <i data-lucide="sparkles" class="w-4.5 h-4.5"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-bold text-amber-900">미반영 입금 ${unverified.length}건 자동 감지됨</div>
+            <div class="text-[11px] text-amber-700 mt-0.5 truncate">터치해서 호수 매칭 결과를 확인하고 정산표에 반영하세요.</div>
+          </div>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-amber-600 shrink-0"></i>
+        </button>
+        ` : ''}
+
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-500">내 호실 (${state.currentUser}호) · ${yr}년</span>
+            <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${myUnpaid === 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">
+              ${myUnpaid === 0 ? '완납' : `${myUnpaid}개월 미납 (${won(myUnpaid * MONTHLY_FEE)})`}
+            </span>
+          </div>
+          <div class="grid grid-cols-6 gap-1.5 mt-3">
+            ${myArr.map((v, i) => `
+              <div class="text-center py-1.5 rounded-lg text-[11px] font-semibold ${v ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-400'}">
+                ${i+1}월
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <h2 class="text-sm font-bold text-slate-900">전 세대 납부 현황</h2>
+          <select id="home-year-select" class="text-xs font-bold bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700">
+            ${Object.keys(state.ledger).sort().reverse().map(y => `<option value="${y}" ${y === yr ? 'selected' : ''}>${y}년</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          ${UNITS.map(u => {
+            const arr = (state.ledger[yr] && state.ledger[yr][u]) || Array(12).fill(0);
+            const cnt = arr.reduce((a, b) => a + b, 0);
+            const pct = Math.round((cnt / 12) * 100);
+            const statusClass = cnt === 12 ? 'bg-emerald-50 text-emerald-700' : cnt === 0 ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700';
+            const barClass = cnt === 12 ? 'bg-emerald-500' : cnt === 0 ? 'bg-rose-400' : 'bg-amber-400';
+            const label = cnt === 12 ? '완납' : cnt === 0 ? '미납' : `${12-cnt}개월 미납`;
+            const aliasPreview = (state.aliases[u] || []).slice(0, 2).join(', ');
+            return `
+              <button type="button" data-unit-card="${u}" class="text-left bg-white rounded-2xl p-3.5 border ${u === state.currentUser ? 'border-blue-500 ring-1 ring-blue-500/20' : 'border-slate-200/80'} shadow-sm hover:border-blue-300 transition">
+                <div class="flex items-center justify-between">
+                  <span class="text-sm font-bold text-slate-900">${u}호</span>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${statusClass}">${label}</span>
+                </div>
+                <div class="text-[11px] text-slate-400 mt-0.5 truncate">${aliasPreview || '등록 이름 없음'}</div>
+                <div class="mt-2.5 h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                  <div class="h-full ${barClass} rounded-full transition-all" style="width:${pct}%"></div>
+                </div>
+                <div class="mt-1.5 flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+                  <span>${cnt}/12개월</span>
+                  <span class="font-semibold text-slate-700">${won(cnt * MONTHLY_FEE)}</span>
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      const ySel = document.getElementById('home-year-select');
+      if (ySel) ySel.addEventListener('change', e => {
+        state.selectedYear = e.target.value;
+        renderHome();
+      });
+
+      const goVerify = document.getElementById('home-go-verify');
+      if (goVerify) goVerify.addEventListener('click', () => {
+        state.activeTab = 'verify';
+        renderApp();
+      });
+
+      el.querySelectorAll('[data-unit-card]').forEach(btn => {
+        btn.addEventListener('click', () => openUnitModal(btn.dataset.unitCard));
+      });
+    }
+
+    function openUnitModal(unit) {
+      const yr = state.selectedYear;
+      const arr = (state.ledger[yr] && state.ledger[yr][unit]) || Array(12).fill(0);
+      const cnt = arr.reduce((a, b) => a + b, 0);
+      const aliases = state.aliases[unit] || [];
+      const unitTxs = state.txs.filter(t => t.unit === unit || (!t.unit && t.dp > 0 && matchUnitFromDesc(t.desc).unit === unit)).slice(0, 6);
+
+      document.getElementById('unit-modal-title').textContent = `${unit}호 납부 상세 (${yr}년)`;
+      document.getElementById('unit-modal-sub').textContent = `납부 ${cnt}개월 · 미납 ${12 - cnt}개월 · 입금자명: ${aliases.join(', ') || '없음'}`;
+      document.getElementById('unit-modal-body').innerHTML = `
+        <div>
+          <div class="text-xs font-bold text-slate-600 mb-2">월별 납부 내역 ${isAdmin() ? '<span class="text-blue-600 font-normal">(관리자 터치 시 즉시 DB 저장)</span>' : ''}</div>
+          <div class="grid grid-cols-4 gap-2">
+            ${arr.map((v, i) => `
+              <button type="button" data-modal-toggle="${i}" ${isAdmin() ? '' : 'disabled'}
+                class="py-2.5 rounded-xl border text-center transition ${v ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-slate-50 border-slate-200 text-slate-400'} ${isAdmin() ? 'hover:scale-[0.98] active:scale-95' : ''}">
+                <div class="text-xs font-bold">${i+1}월</div>
+                <div class="text-[10px] mt-0.5">${v ? '납부' : '미납'}</div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+        <div>
+          <div class="text-xs font-bold text-slate-600 mb-2">최근 관련 입금 내역</div>
+          ${unitTxs.length === 0 ? '<div class="text-xs text-slate-400 py-4 text-center bg-slate-50 rounded-xl">매칭된 입금 내역이 없습니다.</div>' : `
+            <div class="space-y-2">
+              ${unitTxs.map(t => `
+                <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 text-xs">
+                  <div>
+                    <div class="font-semibold text-slate-800">${escapeHtml(t.desc)} ${!t.unit ? '<span class="text-[10px] text-amber-600 font-bold">(미반영)</span>' : ''}</div>
+                    <div class="text-[11px] text-slate-400">${shortDate(t.dt)}</div>
+                  </div>
+                  <div class="font-bold text-blue-700 tabular-nums">+${won(t.dp)}</div>
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+
+      document.querySelectorAll('[data-modal-toggle]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const idx = Number(btn.dataset.modalToggle);
+          await toggleLedgerCell(yr, unit, idx);
+          openUnitModal(unit);
+        });
+      });
+
+      document.getElementById('unit-modal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function renderLedger() {
+      const el = document.getElementById('tab-ledger');
+      const yr = state.selectedYear;
+      const sum = getYearSummary(yr);
+
+      el.innerHTML = `
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">연도별 관리비 정산표</h2>
+            <p class="text-[11px] text-slate-500 mt-0.5">${isAdmin() ? '셀을 터치하면 Supabase에 즉시 저장됩니다.' : '좌우로 스크롤해 1~12월 납부 현황을 확인하세요.'}</p>
+          </div>
+          <select id="ledger-year-select" class="text-xs font-bold bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700">
+            ${Object.keys(state.ledger).sort().reverse().map(y => `<option value="${y}" ${y === yr ? 'selected' : ''}>${y}년</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <div class="bg-white rounded-2xl p-3 border border-slate-200/80 text-center">
+            <div class="text-[11px] text-slate-500">완납 세대</div>
+            <div class="text-lg font-bold text-emerald-600 mt-0.5">${sum.fullUnits}<span class="text-xs font-normal text-slate-400"> /10</span></div>
+          </div>
+          <div class="bg-white rounded-2xl p-3 border border-slate-200/80 text-center">
+            <div class="text-[11px] text-slate-500">수납률</div>
+            <div class="text-lg font-bold text-blue-700 mt-0.5">${sum.rate}%</div>
+          </div>
+          <div class="bg-white rounded-2xl p-3 border border-slate-200/80 text-center">
+            <div class="text-[11px] text-slate-500">수납 합계</div>
+            <div class="text-sm font-bold text-slate-900 mt-1 tabular-nums">${(sum.collected / 10000).toFixed(0)}만원</div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto hide-scrollbar">
+            <table class="w-full text-xs border-collapse min-w-[560px]">
+              <thead>
+                <tr class="bg-slate-50 text-slate-500 border-b border-slate-200">
+                  <th class="sticky-col bg-slate-50 py-2.5 px-3 text-left font-bold">호수</th>
+                  ${Array.from({length:12}, (_,i) => `<th class="py-2.5 px-1 text-center font-semibold">${i+1}월</th>`).join('')}
+                  <th class="py-2.5 px-2 text-right font-bold">합계</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${UNITS.map(u => {
+                  const arr = (state.ledger[yr] && state.ledger[yr][u]) || Array(12).fill(0);
+                  const cnt = arr.reduce((a, b) => a + b, 0);
+                  return `
+                    <tr class="border-b border-slate-100 last:border-0 ${u === state.currentUser ? 'bg-blue-50/40' : ''}">
+                      <td class="sticky-col py-2 px-3 font-bold text-slate-800 ${u === state.currentUser ? 'bg-blue-50 text-blue-800' : ''}">${u}호</td>
+                      ${arr.map((v, i) => `
+                        <td class="py-2 px-0.5 text-center">
+                          <button type="button" data-ledger-cell="${u}:${i}" ${isAdmin() ? '' : 'disabled'}
+                            class="w-7 h-7 rounded-lg text-[11px] font-bold transition ${v ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-300'} ${isAdmin() ? 'hover:opacity-80 active:scale-95' : ''}">
+                            ${v ? 'O' : '-'}
+                          </button>
+                        </td>
+                      `).join('')}
+                      <td class="py-2 px-2 text-right font-bold text-slate-700 tabular-nums">${cnt}/12</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+              <tfoot>
+                <tr class="bg-slate-50 border-t border-slate-200 text-[11px] font-bold text-slate-600">
+                  <td class="sticky-col bg-slate-50 py-2.5 px-3">수납수</td>
+                  ${Array.from({length:12}, (_,i) => {
+                    const colSum = UNITS.reduce((a, u) => a + ((state.ledger[yr]?.[u]?.[i]) || 0), 0);
+                    return `<td class="py-2.5 px-1 text-center ${colSum === 10 ? 'text-emerald-600' : ''}">${colSum}</td>`;
+                  }).join('')}
+                  <td class="py-2.5 px-2 text-right text-blue-700">${sum.paidMonths}건</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('ledger-year-select').addEventListener('change', e => {
+        state.selectedYear = e.target.value;
+        renderLedger();
+      });
+
+      el.querySelectorAll('[data-ledger-cell]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [u, idxStr] = btn.dataset.ledgerCell.split(':');
+          toggleLedgerCell(yr, u, Number(idxStr));
+        });
+      });
+    }
+
+    function renderTx() {
+      const el = document.getElementById('tab-tx');
+      const q = state.txSearch.trim().toLowerCase();
+      const filtered = state.txs.filter(t => {
+        if (state.txFilter === 'in' && t.dp <= 0) return false;
+        if (state.txFilter === 'out' && t.wd <= 0) return false;
+        if (state.txFilter === 'unmatched' && !(t.dp >= 20000 && !t.unit)) return false;
+        if (q) {
+          const hay = `${t.dt} ${t.desc} ${t.unit}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      el.innerHTML = `
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold text-slate-900">통장 입출금 내역</h2>
+          <span class="text-xs font-semibold text-slate-500">${filtered.length}건</span>
+        </div>
+
+        <div class="relative">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+          <input id="tx-search" type="search" value="${escapeHtml(state.txSearch)}" placeholder="이름, 호수, 적요 검색 (예: 402호, 이순임, 전기료)"
+            class="w-full h-11 pl-10 pr-4 rounded-xl bg-white border border-slate-200 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-600">
+        </div>
+
+        <div class="flex gap-1.5 overflow-x-auto hide-scrollbar">
+          ${[
+            { id: 'all', label: '전체' },
+            { id: 'in', label: '입금' },
+            { id: 'out', label: '출금' },
+            { id: 'unmatched', label: `미반영 (${getUnverified2026Deposits().length})` }
+          ].map(f => `
+            <button type="button" data-tx-filter="${f.id}" class="shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition ${state.txFilter === f.id ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600'}">
+              ${f.label}
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="space-y-2">
+          ${filtered.length === 0 ? '<div class="text-center text-xs text-slate-400 py-10 bg-white rounded-2xl border border-slate-200">조건에 맞는 내역이 없습니다.</div>' : filtered.map(t => {
+            const isIn = t.dp > 0;
+            const autoMatch = isIn ? matchUnitFromDesc(t.desc, false) : null;
+            const badge = t.unit
+              ? `<span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold">${t.unit}호</span>`
+              : (isIn && t.dp >= 20000 && autoMatch?.unit
+                  ? `<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 text-[10px] font-bold">추정 ${autoMatch.unit}호</span>`
+                  : '');
+            return `
+              <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 flex items-center justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-sm font-bold text-slate-900 truncate">${escapeHtml(t.desc)}</span>
+                    ${badge}
+                  </div>
+                  <div class="text-[11px] text-slate-400 mt-0.5 tabular-nums">${shortDate(t.dt)} ${shortTime(t.dt)}</div>
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="text-sm font-bold tabular-nums ${isIn ? 'text-blue-700' : 'text-rose-600'}">${isIn ? '+' : '-'}${won(isIn ? t.dp : t.wd)}</div>
+                  <div class="text-[10px] text-slate-400 mt-0.5 tabular-nums">잔액 ${won(t.bal)}</div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+
+      const sInput = document.getElementById('tx-search');
+      sInput.addEventListener('input', e => {
+        state.txSearch = e.target.value;
+        renderTx();
+        const next = document.getElementById('tx-search');
+        next.focus();
+        next.setSelectionRange(next.value.length, next.value.length);
+      });
+
+      el.querySelectorAll('[data-tx-filter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.txFilter = btn.dataset.txFilter;
+          renderTx();
+        });
+      });
+    }
+
+    function parseBankText(raw) {
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const results = [];
+      for (const line of lines) {
+        const dateM = line.match(/(\d{4}[.\-/]\d{1,2}[.\-/]\d{1,2})|(\d{1,2}[.\-/]\d{1,2})/);
+        const amtMatches = line.match(/([+-]?\s*[\d,]{3,})\s*원?/g);
+        if (!amtMatches) continue;
+        const amt = parseInt(amtMatches[0].replace(/[^\d]/g, ''), 10);
+        if (!amt || amt < 100) continue;
+
+        const isOut = /출금|지출|이체출금|자동이체|^-/.test(line) || line.includes('전기료') || line.includes('주종민');
+        const type = isOut ? 'out' : 'in';
+
+        let dateStr = new Date().toISOString().slice(0, 10);
+        if (dateM) {
+          const d = dateM[0].replace(/[./]/g, '-');
+          if (d.length <= 5) {
+            const parts = d.split('-');
+            dateStr = `2026-${parts[0].padStart(2,'0')}-${parts[1].padStart(2,'0')}`;
+          } else {
+            const parts = d.split('-');
+            dateStr = `${parts[0]}-${parts[1].padStart(2,'0')}-${parts[2].padStart(2,'0')}`;
+          }
+        }
+
+        let desc = line
+          .replace(dateM ? dateM[0] : '', '')
+          .replace(amtMatches[0], '')
+          .replace(/입금|출금|이체|잔액[\s\d,원]+|\d{2}:\d{2}(:\d{2})?|IBK|기업은행/g, '')
+          .replace(/[\[\]|]/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (!desc) desc = '거래내역';
+
+        const match = matchUnitFromDesc(desc, type === 'out');
+        results.push({
+          id: 'cand_' + Math.random().toString(36).slice(2, 8),
+          date: dateStr,
+          type,
+          amount: amt,
+          desc,
+          unit: match.unit,
+          matchDetail: match.detail,
+          conflict: match.conflict,
+          checked: type === 'in'
+        });
+      }
+      return results;
+    }
+
+    async function runOcrOnImage(file) {
+      state.ocrStatus = 'OCR 엔진을 불러오는 중입니다...';
+      renderVerify();
+      try {
+        if (!window.Tesseract) {
+          await new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+            s.onload = resolve;
+            s.onerror = reject;
+            document.head.appendChild(s);
+          });
+        }
+        state.ocrStatus = '캡처 이미지에서 날짜·금액·입금자명을 읽는 중... (약 10~20초)';
+        renderVerify();
+        const { data: { text } } = await window.Tesseract.recognize(file, 'kor+eng');
+        state.ocrRawText = text;
+        const parsed = parseBankText(text);
+        if (parsed.length > 0) {
+          state.ocrCandidates = parsed;
+          state.ocrStatus = `총 ${parsed.length}건을 추출했습니다. 호수를 확인 후 Supabase에 반영하세요.`;
+          showToast(`${parsed.length}건 자동 추출 완료`, 'success');
+        } else {
+          state.ocrStatus = '이미지에서 거래 행을 자동으로 찾지 못했습니다. 아래 텍스트 입력창에 붙여넣어 주세요.';
+          showToast('직접 수정/붙여넣기를 이용해 주세요', 'warning');
+        }
+      } catch (e) {
+        state.ocrStatus = '자동 OCR 연결이 원활하지 않아 텍스트 파싱 모드를 이용해 주세요.';
+        showToast('OCR 로드 실패', 'warning');
+      }
+      renderVerify();
+    }
+
+    function renderVerify() {
+      const el = document.getElementById('tab-verify');
+      if (!isAdmin()) {
+        el.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center text-sm text-slate-500 border border-slate-200">관리자(502호) 전용 메뉴입니다.</div>`;
+        return;
+      }
+
+      const unverified = getUnverified2026Deposits();
+
+      el.innerHTML = `
+        <div>
+          <h2 class="text-base font-bold text-slate-900">캡처 업로드 & 입금 검증</h2>
+          <p class="text-[11px] text-slate-500 mt-0.5">날짜·금액·이름·입/출금을 추출하고 호수를 자동 매칭해 Supabase에 저장합니다.</p>
+        </div>
+
+        ${unverified.length > 0 ? `
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+              <i data-lucide="alert-circle" class="w-4 h-4"></i> 미반영 2026년 입금 후보 (${unverified.length}건)
+            </div>
+            <button type="button" id="btn-apply-all-unverified" class="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-bold hover:bg-amber-700 transition">
+              전체 자동반영
+            </button>
+          </div>
+          <div class="space-y-2">
+            ${unverified.map(t => {
+              const m = matchUnitFromDesc(t.desc, false);
+              return `
+                <div class="bg-white rounded-xl p-2.5 border border-amber-200/70 flex items-center justify-between gap-2 text-xs">
+                  <div class="min-w-0">
+                    <div class="font-bold text-slate-800">${escapeHtml(t.desc)} · <span class="text-blue-700">+${won(t.dp)}</span></div>
+                    <div class="text-[11px] text-slate-500 mt-0.5">${shortDate(t.dt)} · ${m.detail}</div>
+                  </div>
+                  <button type="button" data-approve-tx="${t.id}" data-approve-unit="${m.unit}" ${m.unit ? '' : 'disabled'}
+                    class="shrink-0 px-2.5 py-1.5 rounded-lg bg-blue-700 text-white text-[11px] font-bold hover:bg-blue-800 disabled:bg-slate-300">
+                    ${m.unit ? `${m.unit}호 반영` : '미확인'}
+                  </button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+        ` : ''}
+
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 space-y-3">
+          <div class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+            <i data-lucide="image-up" class="w-4 h-4 text-blue-700"></i> 1. 모바일뱅킹 거래내역 캡처 올리기
+          </div>
+          <label class="block cursor-pointer border-2 border-dashed border-slate-200 hover:border-blue-400 rounded-2xl p-4 text-center bg-slate-50/70 transition">
+            <input id="ocr-file-input" type="file" accept="image/*" class="hidden">
+            ${state.ocrPreviewUrl ? `
+              <img src="${state.ocrPreviewUrl}" alt="업로드된 캡처" class="max-h-48 mx-auto rounded-xl object-contain mb-2">
+              <span class="text-xs font-semibold text-blue-700">다른 캡처 이미지로 변경하기</span>
+            ` : `
+              <div class="w-10 h-10 rounded-full bg-blue-100 text-blue-700 mx-auto flex items-center justify-center mb-2">
+                <i data-lucide="camera" class="w-5 h-5"></i>
+              </div>
+              <div class="text-xs font-bold text-slate-700">여기를 눌러 캡처 이미지 선택</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">JPG, PNG · 날짜/금액/입금자명 자동 인식</div>
+            `}
+          </label>
+          ${state.ocrStatus ? `<div class="text-[11px] font-medium text-blue-800 bg-blue-50 px-3 py-2 rounded-xl">${escapeHtml(state.ocrStatus)}</div>` : ''}
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <i data-lucide="file-text" class="w-4 h-4 text-blue-700"></i> 2. 텍스트·문자 붙여넣기 검증
+            </div>
+            <button type="button" id="btn-load-sample" class="text-[11px] font-bold text-blue-700 hover:underline">샘플 넣기</button>
+          </div>
+          <textarea id="paste-input" rows="4" placeholder="예:\n2026-12-28 입금 20,000원 402호\n2026-12-28 입금 60,000원 이순임(201호)\n2026-12-28 출금 70,000원 주종민(늘깨끗)"
+            class="w-full p-3 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600">${escapeHtml(state.ocrRawText)}</textarea>
+          <button type="button" id="btn-parse-text" class="w-full h-10 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition">
+            입출금 항목 추출 및 호수 검증
+          </button>
+        </div>
+
+        ${state.ocrCandidates.length > 0 ? `
+        <div class="bg-white rounded-2xl p-4 border border-blue-200 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="text-xs font-bold text-slate-900">검증 결과 (${state.ocrCandidates.length}건)</div>
+            <button type="button" id="btn-commit-candidates" class="px-3 py-1.5 rounded-xl bg-blue-700 text-white text-xs font-bold hover:bg-blue-800">
+              Supabase에 반영
+            </button>
+          </div>
+          <div class="space-y-2.5">
+            ${state.ocrCandidates.map((c, idx) => `
+              <div class="p-3 rounded-xl border ${c.conflict ? 'bg-rose-50 border-rose-200' : 'bg-slate-50 border-slate-200'} space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <label class="flex items-center gap-2 text-xs font-bold text-slate-800">
+                    <input type="checkbox" data-cand-check="${idx}" ${c.checked ? 'checked' : ''} class="w-4 h-4 accent-blue-700">
+                    <span>${c.date}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[10px] ${c.type === 'in' ? 'bg-blue-100 text-blue-700' : 'bg-rose-100 text-rose-700'}">${c.type === 'in' ? '입금' : '출금'}</span>
+                  </label>
+                  <span class="text-sm font-bold tabular-nums ${c.type === 'in' ? 'text-blue-700' : 'text-rose-600'}">${c.type === 'in' ? '+' : '-'}${won(c.amount)}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <input type="text" data-cand-desc="${idx}" value="${escapeHtml(c.desc)}" class="flex-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-xs">
+                  <select data-cand-unit="${idx}" class="h-8 px-2 rounded-lg border border-slate-200 bg-white text-xs font-bold">
+                    <option value="">미지정</option>
+                    ${UNITS.map(u => `<option value="${u}" ${c.unit === u ? 'selected' : ''}>${u}호</option>`).join('')}
+                  </select>
+                </div>
+                <div class="text-[11px] font-medium ${c.conflict ? 'text-rose-600' : 'text-slate-500'}">
+                  ${c.conflict ? '⚠️ ' : '✓ '}${escapeHtml(c.matchDetail)}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        ` : ''}
+      `;
+
+      const fileInput = document.getElementById('ocr-file-input');
+      if (fileInput) fileInput.addEventListener('change', e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => {
+          state.ocrPreviewUrl = ev.target.result;
+          renderVerify();
+        };
+        reader.readAsDataURL(file);
+        runOcrOnImage(file);
+      });
+
+      const loadSample = document.getElementById('btn-load-sample');
+      if (loadSample) loadSample.addEventListener('click', () => {
+        state.ocrRawText = `2026-12-28 입금 120,000원 김종화\n2026-12-28 입금 20,000원 402호\n2026-12-28 입금 60,000원 이순임(201호)\n2026-12-28 출금 70,000원 주종민(늘깨끗)`;
+        renderVerify();
+      });
+
+      const parseBtn = document.getElementById('btn-parse-text');
+      if (parseBtn) parseBtn.addEventListener('click', () => {
+        const raw = document.getElementById('paste-input').value;
+        state.ocrRawText = raw;
+        const parsed = parseBankText(raw);
+        state.ocrCandidates = parsed;
+        if (parsed.length === 0) showToast('추출 가능한 날짜/금액 행을 찾지 못했습니다.', 'warning');
+        else showToast(`${parsed.length}건 추출 및 호수 검증 완료`, 'success');
+        renderVerify();
+      });
+
+      const approveAll = document.getElementById('btn-apply-all-unverified');
+      if (approveAll) approveAll.addEventListener('click', async () => {
+        setLoading(true);
+        try {
+          let count = 0;
+          for (const t of unverified) {
+            const m = matchUnitFromDesc(t.desc, false);
+            if (!m.unit) continue;
+            const { error } = await sb.from('transactions').update({ unit: m.unit, verified: true }).eq('id', t.id);
+            if (error) throw error;
+            await applyDepositToLedgerDB(m.unit, t.dp, t.dt);
+            count++;
+          }
+          await fetchAllData(true);
+          renderApp();
+          showToast(`${count}건을 Supabase 정산표에 반영했습니다.`, 'success');
+        } catch (e) {
+          showToast('반영 중 오류: ' + e.message, 'error');
+        } finally {
+          setLoading(false);
+        }
+      });
+
+      el.querySelectorAll('[data-approve-tx]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const tx = state.txs.find(t => String(t.id) === String(btn.dataset.approveTx));
+          const u = btn.dataset.approveUnit;
+          if (!tx || !u) return;
+          setLoading(true);
+          try {
+            const { error } = await sb.from('transactions').update({ unit: u, verified: true }).eq('id', tx.id);
+            if (error) throw error;
+            const applied = await applyDepositToLedgerDB(u, tx.dp, tx.dt);
+            await fetchAllData(true);
+            renderApp();
+            showToast(`${u}호 ${won(tx.dp)} 반영 완료 (${applied}개월 채움)`, 'success');
+          } catch (e) {
+            showToast('반영 실패: ' + e.message, 'error');
+          } finally {
+            setLoading(false);
+          }
+        });
+      });
+
+      el.querySelectorAll('[data-cand-check]').forEach(chk => {
+        chk.addEventListener('change', e => {
+          state.ocrCandidates[Number(chk.dataset.candCheck)].checked = e.target.checked;
+        });
+      });
+      el.querySelectorAll('[data-cand-unit]').forEach(sel => {
+        sel.addEventListener('change', e => {
+          const idx = Number(sel.dataset.candUnit);
+          state.ocrCandidates[idx].unit = e.target.value;
+          state.ocrCandidates[idx].conflict = false;
+          state.ocrCandidates[idx].matchDetail = e.target.value ? `수동 지정 (${e.target.value}호)` : '미지정';
+          renderVerify();
+        });
+      });
+      el.querySelectorAll('[data-cand-desc]').forEach(inp => {
+        inp.addEventListener('input', e => {
+          state.ocrCandidates[Number(inp.dataset.candDesc)].desc = e.target.value;
+        });
+      });
+
+      const commitBtn = document.getElementById('btn-commit-candidates');
+      if (commitBtn) commitBtn.addEventListener('click', async () => {
+        const chosen = state.ocrCandidates.filter(c => c.checked);
+        if (chosen.length === 0) {
+          showToast('반영할 항목을 선택해 주세요.', 'warning');
+          return;
+        }
+        setLoading(true);
+        try {
+          let bal = getLatestBalance();
+          for (const c of chosen) {
+            const isIn = c.type === 'in';
+            bal = isIn ? bal + c.amount : bal - c.amount;
+            const { error } = await sb.from('transactions').insert({
+              tx_at: `${c.date}T12:00:00+09:00`,
+              withdrawal: isIn ? 0 : c.amount,
+              deposit: isIn ? c.amount : 0,
+              balance: bal,
+              description: c.desc,
+              unit: isIn && c.unit ? c.unit : null,
+              verified: isIn && !!c.unit,
+              source: 'ocr'
+            });
+            if (error && !error.message.includes('duplicate')) throw error;
+            if (isIn && c.unit) {
+              await applyDepositToLedgerDB(c.unit, c.amount, c.date);
+            }
+          }
+          state.ocrCandidates = [];
+          state.ocrRawText = '';
+          state.ocrStatus = '';
+          await fetchAllData(true);
+          state.activeTab = 'tx';
+          renderApp();
+          showToast(`${chosen.length}건이 Supabase에 저장되었습니다.`, 'success');
+        } catch (e) {
+          showToast('저장 실패: ' + e.message, 'error');
+        } finally {
+          setLoading(false);
+        }
+      });
+    }
+
+    function renderSettings() {
+      const el = document.getElementById('tab-settings');
+      el.innerHTML = `
+        <h2 class="text-base font-bold text-slate-900">설정 및 관리</h2>
+
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 flex items-center justify-between">
+          <div>
+            <div class="text-sm font-bold text-slate-900">${state.currentUser}호 ${isAdmin() ? '(관리자)' : '(입주민)'}</div>
+            <div class="text-[11px] text-emerald-700 font-medium mt-0.5 flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Supabase 실시간 연동됨 (${state.lastSynced || '방금'})
+            </div>
+          </div>
+          <button type="button" id="settings-pw-btn" class="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold hover:bg-blue-100">
+            비밀번호 변경
+          </button>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 space-y-3">
+          <div>
+            <div class="text-xs font-bold text-slate-900">세대별 입금자명 별칭 사전</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">이 이름으로 입금되면 해당 호수에 자동 매칭됩니다.</div>
+          </div>
+          <div class="space-y-2">
+            ${UNITS.map(u => `
+              <div class="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-slate-100 last:border-0">
+                <span class="font-bold text-slate-700 w-12 shrink-0">${u}호</span>
+                <span class="flex-1 text-slate-600">${(state.aliases[u] || []).join(', ') || '-'}</span>
+              </div>
+            `).join('')}
+          </div>
+          ${isAdmin() ? `
+          <form id="alias-form" class="pt-2 flex gap-2">
+            <select id="alias-unit" class="h-9 px-2 rounded-xl border border-slate-200 text-xs font-bold bg-slate-50">
+              ${UNITS.map(u => `<option value="${u}">${u}호</option>`).join('')}
+            </select>
+            <input id="alias-name" type="text" placeholder="추가할 입금자명" class="flex-1 h-9 px-3 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-600">
+            <button type="submit" class="px-3 h-9 rounded-xl bg-slate-900 text-white text-xs font-bold">추가</button>
+          </form>
+          ` : ''}
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 space-y-2">
+          <div class="text-xs font-bold text-slate-900">데이터 백업</div>
+          <button type="button" id="btn-export-json" class="w-full h-10 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 transition flex items-center justify-center gap-1.5">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i> 현재 데이터 JSON 백업 내려받기
+          </button>
+        </div>
+
+        <div class="bg-slate-900 text-white rounded-2xl p-4 space-y-1.5">
+          <div class="text-xs font-bold text-blue-300 flex items-center gap-1.5">
+            <i data-lucide="smartphone" class="w-4 h-4"></i> 휴대폰 홈 화면에 추가하는 법
+          </div>
+          <p class="text-[11px] text-slate-300 leading-relaxed">
+            아이폰 Safari는 하단 <strong>공유(↑) → 홈 화면에 추가</strong>, 안드로이드 Chrome은 <strong>메뉴(⋮) → 홈 화면에 추가</strong>를 누르면 일반 앱처럼 아이콘으로 열 수 있습니다.
+          </p>
+        </div>
+      `;
+
+      document.getElementById('settings-pw-btn').addEventListener('click', openPwModal);
+
+      const aliasForm = document.getElementById('alias-form');
+      if (aliasForm) aliasForm.addEventListener('submit', async e => {
+        e.preventDefault();
+        const u = document.getElementById('alias-unit').value;
+        const name = document.getElementById('alias-name').value.trim();
+        if (!name) return;
+        const { error } = await sb.from('unit_aliases').insert({ unit: u, alias: name });
+        if (error) {
+          showToast('추가 실패: ' + error.message, 'error');
+          return;
+        }
+        if (!state.aliases[u]) state.aliases[u] = [];
+        state.aliases[u].push(name);
+        renderSettings();
+        showToast(`${u}호 입금자명에 '${name}' 추가됨`, 'success');
+      });
+
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify({ ledger: state.ledger, txs: state.txs, aliases: state.aliases }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'hansaem_nexville_backup.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('백업 JSON 파일을 내려받았습니다.', 'success');
+      });
+    }
+
+    function openPwModal() {
+      document.getElementById('pw-modal-unit').textContent = state.currentUser;
+      document.getElementById('pw-current').value = '';
+      document.getElementById('pw-new').value = '';
+      document.getElementById('pw-confirm').value = '';
+      document.getElementById('pw-error').classList.add('hidden');
+      document.getElementById('pw-modal').classList.remove('hidden');
+    }
+
+    function renderApp() {
+      const loginView = document.getElementById('login-view');
+      const mainView = document.getElementById('main-view');
+
+      if (!state.currentUser) {
+        loginView.classList.remove('hidden');
+        mainView.classList.add('hidden');
+        lucide.createIcons();
+        return;
+      }
+
+      loginView.classList.add('hidden');
+      mainView.classList.remove('hidden');
+      document.getElementById('header-user-badge').textContent = `${state.currentUser}호 · ${isAdmin() ? '관리자' : '입주민'}`;
+
+      ['home', 'ledger', 'tx', 'verify', 'settings'].forEach(id => {
+        document.getElementById(`tab-${id}`).classList.toggle('hidden', state.activeTab !== id);
+      });
+
+      renderBottomNav();
+      if (state.activeTab === 'home') renderHome();
+      else if (state.activeTab === 'ledger') renderLedger();
+      else if (state.activeTab === 'tx') renderTx();
+      else if (state.activeTab === 'verify') renderVerify();
+      else if (state.activeTab === 'settings') renderSettings();
+
+      lucide.createIcons();
+    }
+
+    // Login Handler (Supabase RPC)
+    document.getElementById('login-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const id = document.getElementById('login-id').value;
+      const pw = document.getElementById('login-pw').value;
+      const err = document.getElementById('login-error');
+      const btn = document.getElementById('login-submit');
+      err.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = '확인 중...';
+      try {
+        const { data, error } = await sb.rpc('login_unit', { p_unit: id, p_password: pw });
+        if (error) throw error;
+        const row = Array.isArray(data) ? data[0] : data;
+        if (!row || !row.ok) {
+          err.textContent = '비밀번호가 일치하지 않습니다. (초기 비밀번호: 0000)';
+          err.classList.remove('hidden');
+          return;
+        }
+        state.currentUser = row.unit;
+        state.currentRole = row.role || (row.unit === ADMIN_UNIT ? 'admin' : 'resident');
+        state.activeTab = 'home';
+        saveSession();
+        renderApp();
+        await fetchAllData();
+        showToast(`${row.unit}호로 로그인되었습니다.`, 'success');
+      } catch (ex) {
+        err.textContent = '서버 연결 오류: ' + (ex.message || '다시 시도해 주세요.');
+        err.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '로그인';
+      }
+    });
+
+    document.getElementById('btn-refresh').addEventListener('click', () => {
+      fetchAllData().then(() => showToast('최신 내역으로 새로고침했습니다.', 'success'));
+    });
+
+    document.getElementById('btn-logout').addEventListener('click', () => {
+      state.currentUser = null;
+      state.currentRole = 'resident';
+      saveSession();
+      renderApp();
+    });
+
+    document.getElementById('btn-pw-open').addEventListener('click', openPwModal);
+    document.getElementById('btn-pw-close').addEventListener('click', () => document.getElementById('pw-modal').classList.add('hidden'));
+    document.getElementById('btn-unit-close').addEventListener('click', () => document.getElementById('unit-modal').classList.add('hidden'));
+
+    // Password Change Handler (Supabase RPC)
+    document.getElementById('pw-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const cur = document.getElementById('pw-current').value;
+      const next = document.getElementById('pw-new').value;
+      const confirmPw = document.getElementById('pw-confirm').value;
+      const err = document.getElementById('pw-error');
+      const btn = document.getElementById('pw-submit');
+      err.classList.add('hidden');
+
+      if (next.length < 4) {
+        err.textContent = '새 비밀번호는 4자리 이상 입력해 주세요.';
+        err.classList.remove('hidden');
+        return;
+      }
+      if (next !== confirmPw) {
+        err.textContent = '새 비밀번호가 서로 다릅니다.';
+        err.classList.remove('hidden');
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = '저장 중...';
+      try {
+        const { data, error } = await sb.rpc('change_unit_password', {
+          p_unit: state.currentUser,
+          p_current_password: cur,
+          p_new_password: next
+        });
+        if (error) throw error;
+        if (!data) {
+          err.textContent = '현재 비밀번호가 올바르지 않습니다.';
+          err.classList.remove('hidden');
+          return;
+        }
+        document.getElementById('pw-modal').classList.add('hidden');
+        showToast(`${state.currentUser}호 비밀번호가 Supabase에 저장되었습니다.`, 'success');
+      } catch (ex) {
+        err.textContent = '저장 오류: ' + ex.message;
+        err.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Supabase에 저장';
+      }
+    });
+
+    // Init
+    loadSession();
+    renderApp();
+    if (state.currentUser) {
+      fetchAllData();
+    }
+  </script>
+</body>
+</html>
